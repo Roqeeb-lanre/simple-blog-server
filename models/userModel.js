@@ -45,6 +45,13 @@ const userSchema = new mongoose.Schema(
         ref: "Article",
       },
     ],
+    // Articles this user bookmarked to read later
+    savedArticles: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Article",
+      },
+    ],
     role: {
   type: String,
   enum: ["user", "author", "admin"],

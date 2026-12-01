@@ -15,6 +15,9 @@ import {
   getUser,
   updateUser,
   deleteUser,
+  getSavedArticles,
+  saveArticle,
+  unsaveArticle,
 } from "../controllers/userControllers.js";
 
 const userRouter = express.Router();
@@ -29,6 +32,11 @@ userRouter.patch("/reset-password/:token", resetPassword);
 userRouter.get("/me", protect, getMe);
 userRouter.patch("/me", protect, updateMe);
 userRouter.patch("/update-password", protect, updatePassword);
+userRouter.get("/me/saved", protect, getSavedArticles);
+userRouter
+  .route("/me/saved/:articleId")
+  .post(protect, saveArticle)
+  .delete(protect, unsaveArticle);
 
 // Admin only. These MUST stay last, or "/:id" would also catch "/me".
 userRouter.get("/", protect, restrictTo("admin"), getAllUsers);

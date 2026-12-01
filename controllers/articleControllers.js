@@ -91,6 +91,7 @@ export const deleteArticleBySlug = catchAsync(async (req, res, next) => {
 
   // Remove it from the author's list too
   await User.findByIdAndUpdate(article.author, { $pull: { articles: article._id } });
+  await User.updateMany({ savedArticles: article._id }, { $pull: { savedArticles: article._id } });
 
   res.status(200).json({ status: "success", message: "Article deleted successfully" });
 });

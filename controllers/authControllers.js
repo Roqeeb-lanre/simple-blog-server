@@ -17,6 +17,7 @@ const userResponse = (user) => ({
   email: user.email,
   photo: user.photo,
   role: user.role,
+  savedArticles: user.savedArticles || [],
 });
 
 export const signUp = catchAsync(async (req, res, next) => {
