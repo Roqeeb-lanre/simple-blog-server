@@ -8,12 +8,18 @@ const articleRouter = express.Router();
 // These two MUST come before "/:slug"
 articleRouter.get("/latest", latestController.getLatestArticles);
 articleRouter.get("/counts", latestController.getCategoryCounts);
+// Articles written by the logged-in user (for the dashboard)
+articleRouter.get("/mine", authController.protect, articleController.getMyArticles);
 
 articleRouter
   .route("/")
   .get(authController.protect, articleController.getAllArticles)
-  // Any logged-in user can write an article
-  .post(authController.protect, articleController.createArticle);
+  // Only authors and admins can write an article
+  .post(
+    authController.protect,
+    authController.restrictTo("author", "admin"),
+    articleController.createArticle
+  );
 
 articleRouter
   .route("/:slug")

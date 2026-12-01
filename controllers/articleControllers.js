@@ -22,6 +22,16 @@ export const getAllArticles = catchAsync(async (req, res) => {
   });
 });
 
+export const getMyArticles = catchAsync(async (req, res) => {
+  const articles = await Article.find({ author: req.user._id }).sort({ createdAt: -1 });
+
+  res.status(200).json({
+    status: "success",
+    length: articles.length,
+    data: articles,
+  });
+});
+
 export const createArticle = catchAsync(async (req, res) => {
   const article = await Article.create({ ...req.body, author: req.user._id });
 
