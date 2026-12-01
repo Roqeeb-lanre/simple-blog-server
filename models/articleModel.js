@@ -28,6 +28,9 @@ const articleSchema = Schema({
     enum: CATEGORIES,
   },
   coverImage: { type: String, default: "" },
+  // "draft" articles are only visible to their author and admins
+  status: { type: String, enum: ["draft", "published"], default: "published" },
+  views: { type: Number, default: 0 },
   author: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",
@@ -45,5 +48,8 @@ articleSchema.pre("save", function () {
 });
 
 
+
+// Older articles have no status, so "not a draft" means published
+export const PUBLISHED = { status: { $ne: "draft" } };
 
 export default mongoose.model("Article", articleSchema);

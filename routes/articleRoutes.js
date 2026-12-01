@@ -23,7 +23,7 @@ articleRouter
 
 articleRouter
   .route("/:slug")
-  .get(articleController.getArticleBySlug)
+  .get(authController.optionalAuth, articleController.getArticleBySlug)
   // Logged-in users only; the controller checks they own the article (or are admin)
   .patch(authController.protect, articleController.updateArticleBySlug)
   .delete(authController.protect, articleController.deleteArticleBySlug);

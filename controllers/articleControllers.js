@@ -1,4 +1,4 @@
-import Article from "../models/articleModel.js";
+import Article, { PUBLISHED } from "../models/articleModel.js";
 import User from "../models/userModel.js";
 import catchAsync from "../utils/catchAsync.js";
 import ApiError from "../utils/apiError.js";
@@ -7,7 +7,8 @@ import ApiError from "../utils/apiError.js";
 
 export const getAllArticles = catchAsync(async (req, res) => {
   const category = req.query.category;
-  const filter = {};
+  // Admins see drafts too (for the admin dashboard); everyone else sees published only
+  const filter = req.user.role === "admin" && req.query.all === "true" ? {} : { ...PUBLISHED };
 
   if (category) filter.category = category.toLowerCase();
 
@@ -22,18 +23,37 @@ export const getAllArticles = catchAsync(async (req, res) => {
   });
 });
 
+// How many users saved each of the given articles: { articleId: count }
+const countSaves = async (articleIds) => {
+  const rows = await User.aggregate([
+    { $match: { savedArticles: { $in: articleIds } } },
+    { $unwind: "$savedArticles" },
+    { $match: { savedArticles: { $in: articleIds } } },
+    { $group: { _id: "$savedArticles", count: { $sum: 1 } } },
+  ]);
+  return Object.fromEntries(rows.map((r) => [String(r._id), r.count]));
+};
+
 export const getMyArticles = catchAsync(async (req, res) => {
-  const articles = await Article.find({ author: req.user._id }).sort({ createdAt: -1 });
+  const articles = await Article.find({ author: req.user._id }).sort({ createdAt: -1 }).lean();
+  const saves = await countSaves(articles.map((a) => a._id));
+  const data = articles.map((a) => ({
+    ...a,
+    status: a.status || "published",
+    views: a.views || 0,
+    saves: saves[String(a._id)] || 0,
+  }));
 
   res.status(200).json({
     status: "success",
-    length: articles.length,
-    data: articles,
+    length: data.length,
+    data,
   });
 });
 
 export const createArticle = catchAsync(async (req, res) => {
-  const article = await Article.create({ ...req.body, author: req.user._id });
+  const { views, ...body } = req.body;
+  const article = await Article.create({ ...body, author: req.user._id });
 
   // Remember the article on the author's profile
   req.user.articles.push(article._id);
@@ -60,6 +80,7 @@ export const updateArticleBySlug = catchAsync(async (req, res, next) => {
 
   // 3. Copy the changes onto the article; only admins may change the author
   const update = { ...req.body };
+  delete update.views;
   if (req.user.role !== "admin") delete update.author;
   Object.assign(article, update);
 
@@ -102,7 +123,20 @@ export const getArticleBySlug = catchAsync(async (req, res, next) => {
   if (!article) {
     return next(new ApiError("Article not found", 404));
   }
-  
+
+  // Drafts are only visible to their author and admins
+  const isOwner = req.user && String(article.author?._id) === String(req.user._id);
+  const canSeeDraft = isOwner || req.user?.role === "admin";
+  if (article.status === "draft" && !canSeeDraft) {
+    return next(new ApiError("Article not found", 404));
+  }
+
+  // Count a view when someone other than the author reads a published article
+  if (article.status !== "draft" && !isOwner) {
+    await Article.updateOne({ _id: article._id }, { $inc: { views: 1 } });
+    article.views = (article.views || 0) + 1;
+  }
+
   res.status(200).json({
     status:"success",
     data:{

@@ -18,6 +18,7 @@ import {
   getSavedArticles,
   saveArticle,
   unsaveArticle,
+  getSiteStats,
 } from "../controllers/userControllers.js";
 
 const userRouter = express.Router();
@@ -40,6 +41,7 @@ userRouter
 
 // Admin only. These MUST stay last, or "/:id" would also catch "/me".
 userRouter.get("/", protect, restrictTo("admin"), getAllUsers);
+userRouter.get("/stats", protect, restrictTo("admin"), getSiteStats);
 userRouter
   .route("/:id")
   .get(protect, restrictTo("admin"), getUser)

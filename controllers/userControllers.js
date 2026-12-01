@@ -49,6 +49,60 @@ export const unsaveArticle = catchAsync(async (req, res) => {
 
 // ---------- Admin only (routes use protect + restrictTo("admin")) ----------
 
+// GET /api/users/stats: numbers for the admin dashboard
+export const getSiteStats = catchAsync(async (req, res) => {
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+  const [
+    totalUsers,
+    roleRows,
+    newUsersThisWeek,
+    inactiveUsers,
+    totalArticles,
+    draftArticles,
+    viewRows,
+    categoryRows,
+    topArticles,
+    recentUsers,
+  ] = await Promise.all([
+    User.countDocuments(),
+    User.aggregate([{ $group: { _id: "$role", count: { $sum: 1 } } }]),
+    User.countDocuments({ createdAt: { $gte: weekAgo } }),
+    User.countDocuments({ isActive: false }),
+    Article.countDocuments(),
+    Article.countDocuments({ status: "draft" }),
+    Article.aggregate([{ $group: { _id: null, views: { $sum: { $ifNull: ["$views", 0] } } } }]),
+    Article.aggregate([
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ]),
+    Article.find({ status: { $ne: "draft" } })
+      .sort({ views: -1, createdAt: -1 })
+      .limit(5)
+      .select("title slug views category")
+      .populate("author", "name"),
+    User.find().sort({ createdAt: -1 }).limit(5).select("name email role photo createdAt"),
+  ]);
+
+  const roles = { user: 0, author: 0, admin: 0 };
+  roleRows.forEach((r) => (roles[r._id || "user"] = r.count));
+
+  res.status(200).json({
+    status: "success",
+    data: {
+      users: { total: totalUsers, roles, newThisWeek: newUsersThisWeek, inactive: inactiveUsers },
+      articles: {
+        total: totalArticles,
+        drafts: draftArticles,
+        views: viewRows[0]?.views || 0,
+        byCategory: categoryRows.map((c) => ({ category: c._id || "other", count: c.count })),
+      },
+      topArticles,
+      recentUsers,
+    },
+  });
+});
+
 // GET /api/users
 export const getAllUsers = catchAsync(async (req, res) => {
   const users = await User.find().sort({ createdAt: -1 });
@@ -77,6 +131,12 @@ export const updateUser = catchAsync(async (req, res, next) => {
   allowed.forEach((field) => {
     if (req.body[field] !== undefined) update[field] = req.body[field];
   });
+
+  // An admin can't lock themselves out
+  const isSelf = String(req.params.id) === String(req.user._id);
+  if (isSelf && ((update.role && update.role !== "admin") || update.isActive === false)) {
+    return next(new ApiError("You cannot remove your own admin access", 400));
+  }
 
   const user = await User.findByIdAndUpdate(req.params.id, update, {
     new: true,
